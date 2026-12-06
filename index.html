@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Editor de eventos de Matter Now: planeje jumpscares e eventos de terror no mapa."
+    />
+    <title>Matter Now — Editor</title>
+  </head>
+  <body>
+    <main id="game">
+      <div id="viewport" aria-label="Cena 3D do jogo"></div>
+      <aside id="teleport-panel" class="teleport-panel" aria-label="Painel de teleporte">
+        <p class="eyebrow">MODO TESTE</p>
+        <h2>Teleporte</h2>
+        <p class="teleport-help">Clique em uma casa livre do mapa para levar o jogador até lá.</p>
+        <div id="teleport-map" class="event-map teleport-map" role="group" aria-label="Mapa para teleporte"></div>
+        <p id="teleport-status" class="teleport-status" role="status" aria-live="polite">Escolha um destino.</p>
+      </aside>
+      <aside id="event-panel" class="event-panel" aria-label="Editor de eventos">
+        <div class="event-panel-heading">
+          <div>
+            <p class="eyebrow">MODO EDITOR</p>
+            <h2>Mapa de eventos</h2>
+          </div>
+          <div class="event-panel-actions">
+            <span id="event-count" class="event-count">0 eventos marcados</span>
+            <button id="event-panel-minimize" class="panel-toggle" type="button" aria-label="Minimizar painel de eventos" aria-controls="event-panel">−</button>
+          </div>
+        </div>
+        <p class="event-panel-help">Escolha o tipo e clique em uma casa livre. Depois, escreva o que deve acontecer nesse ponto.</p>
+        <p class="event-panel-controls">W A S D para explorar · arraste o mouse na cena para olhar</p>
+        <div class="event-tools" role="group" aria-label="Tipo de evento para marcar">
+          <button class="event-tool jumpscare selected" type="button" data-event-type="jumpscare" aria-pressed="true">
+            <span class="legend-dot jumpscare-dot" aria-hidden="true">!</span>
+            Jumpscare
+          </button>
+          <button class="event-tool terror" type="button" data-event-type="terror" aria-pressed="false">
+            <span class="legend-dot terror-dot" aria-hidden="true">+</span>
+            Evento de terror
+          </button>
+        </div>
+        <div id="event-map" class="event-map" role="group" aria-label="Mapa superior do labirinto"></div>
+        <form id="event-form" class="event-form" hidden>
+          <label for="event-name">Título curto</label>
+          <input id="event-name" name="name" type="text" maxlength="60" required
+            placeholder="Ex.: Aparição no corredor" />
+          <label for="event-form-type">Tipo</label>
+          <select id="event-form-type" name="type">
+            <option value="jumpscare">Jumpscare</option>
+            <option value="terror">Evento de terror</option>
+          </select>
+          <label for="event-description">O que deve acontecer?</label>
+          <textarea id="event-description" name="description" rows="4" maxlength="1000" required
+            placeholder="Descreva a cena, o que o jogador vê ou ouve e o que o monstro faz."></textarea>
+          <label for="event-subtitle">Fala ou legenda para som (opcional)</label>
+          <textarea id="event-subtitle" name="subtitle" rows="2" maxlength="300"
+            placeholder="Ex.: Não olhe para trás."></textarea>
+          <label for="event-audio-type">Tipo do áudio do evento</label>
+          <select id="event-audio-type" name="audioType">
+            <option value="">Sem áudio</option>
+            <option value="whisper">Sussurro</option>
+            <option value="scream">Grito</option>
+            <option value="effect">Outro efeito sonoro</option>
+          </select>
+          <label for="event-audio-url">Link ou caminho do áudio (opcional)</label>
+          <input id="event-audio-url" name="audioUrl" type="text" maxlength="2048"
+            placeholder="/audio/gritos/arquivo.mp3 ou link direto de áudio" />
+          <p class="audio-source-help">Escolha o tipo, informe o caminho do arquivo e salve. O som toca quando o jogador entra neste evento.</p>
+          <label for="event-audio-credit">Crédito do áudio (opcional)</label>
+          <input id="event-audio-credit" name="audioCredit" type="text" maxlength="300"
+            placeholder="Autor, licença ou fonte" />
+          <p id="event-form-location" class="event-form-location"></p>
+          <div class="event-form-actions">
+            <button type="submit" class="event-save">Salvar evento</button>
+            <button id="event-cancel" type="button" class="event-cancel">Cancelar</button>
+          </div>
+        </form>
+        <p id="event-editor-status" class="event-editor-status" role="status" aria-live="polite"></p>
+        <section class="event-list-section" aria-labelledby="event-list-title">
+          <h3 id="event-list-title">Eventos anotados</h3>
+          <div id="event-list" class="event-list">
+            <p class="event-list-empty">Ainda não há eventos. Clique em uma casa livre para começar.</p>
+          </div>
+        </section>
+        <form id="soundtrack-form" class="soundtrack-panel">
+          <h3>Trilha sonora</h3>
+          <p>A trilha toca em loop até o Evento 4 (correr até a porta). O som do monstro toca em loop quando ele está perto, inclusive quando alcança o jogador.</p>
+          <label for="soundtrack-url">Link ou caminho da trilha</label>
+          <input id="soundtrack-url" name="soundtrackUrl" type="text" maxlength="2048"
+            placeholder="/audio/trilha-sonora/courten-solitary.mp3" />
+          <label for="soundtrack-credit">Crédito da trilha (opcional)</label>
+          <input id="soundtrack-credit" name="soundtrackCredit" type="text" maxlength="300"
+            placeholder="Autor, licença ou fonte" />
+          <label for="monster-audio-url">Som do monstro quando estiver perto (loop)</label>
+          <input id="monster-audio-url" name="monsterAudioUrl" type="text" maxlength="2048"
+            placeholder="/audio/monstro/enderman-sounds.mp3" />
+          <label for="monster-audio-credit">Crédito do som do monstro (opcional)</label>
+          <input id="monster-audio-credit" name="monsterAudioCredit" type="text" maxlength="300"
+            placeholder="Autor, licença ou fonte" />
+          <div class="soundtrack-actions">
+            <button type="submit" class="event-save">Salvar e iniciar áudio</button>
+            <button id="soundtrack-stop" type="button" class="event-cancel">Parar áudio</button>
+          </div>
+          <p id="soundtrack-status" class="soundtrack-status" role="status" aria-live="polite">
+            Adicione arquivos de áudio e informe os caminhos acima.
+          </p>
+        </form>
+        <div class="event-legend">
+          <span><i class="legend-player" aria-hidden="true"></i> Quadrado: jogador</span>
+          <span><i class="legend-monster" aria-hidden="true"></i> Círculo: monstro parado</span>
+          <span><i class="legend-door" aria-hidden="true"></i> Branco: porta</span>
+          <span><i class="legend-swatch jumpscare-swatch" aria-hidden="true"></i> Vermelho: jumpscare</span>
+          <span><i class="legend-swatch terror-swatch" aria-hidden="true"></i> Verde: evento de terror</span>
+        </div>
+        <p class="event-panel-note">Suas notas ficam salvas neste navegador. Ao entrar em um evento, a fala/legenda aparece e, se houver link de áudio, o som selecionado toca. Os efeitos visuais ainda são apenas anotações.</p>
+      </aside>
+      <button id="event-panel-restore" class="event-panel-restore" type="button" aria-controls="event-panel" hidden>Reabrir eventos</button>
+      <p id="subtitle" class="subtitle" aria-live="polite"></p>
+      <div id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
+        <section class="title-card">
+          <p class="eyebrow">MODO EDITOR</p>
+          <h1 id="overlay-title">Pausado</h1>
+          <p id="overlay-description">A exploração está pausada.</p>
+          <p class="controls-hint">W A S D para andar · arraste o mouse para olhar · E para investigar · Esc para continuar</p>
+          <button id="primary-action" type="button">Continuar</button>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
