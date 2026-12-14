@@ -117,9 +117,8 @@ const audioTypeLabels = {
 };
 const activeEventSounds = new Set();
 const pendingWhisperTimers = new Set();
-const whisperQueue = [];
 const whisperActivationDelayMs = 5000;
-let activeWhisperSound = null;
+let whisperBusyUntil = 0;
 let eventSoundGeneration = 0;
 const soundtrackAudio = new Audio();
 soundtrackAudio.preload = "none";
@@ -1123,22 +1122,18 @@ function stopAllEventSounds() {
   eventSoundGeneration += 1;
   pendingWhisperTimers.forEach((timer) => clearTimeout(timer));
   pendingWhisperTimers.clear();
-  whisperQueue.length = 0;
   activeEventSounds.forEach((sound) => {
     sound.pause();
   });
   activeEventSounds.clear();
-  activeWhisperSound = null;
+  whisperBusyUntil = 0;
 }
 
-function startEventSound(event, audioUrl, isWhisper = false) {
+function startEventSound(event, audioUrl) {
   const generation = eventSoundGeneration;
   const sound = new Audio(audioUrl);
   sound.preload = "auto";
   activeEventSounds.add(sound);
-  if (isWhisper) {
-    activeWhisperSound = sound;
-  }
 
   let released = false;
   const release = () => {
@@ -1147,12 +1142,6 @@ function startEventSound(event, audioUrl, isWhisper = false) {
     }
     released = true;
     activeEventSounds.delete(sound);
-    if (activeWhisperSound === sound) {
-      activeWhisperSound = null;
-      if (generation === eventSoundGeneration) {
-        playNextWhisper();
-      }
-    }
   };
   sound.addEventListener("ended", release, { once: true });
   sound.addEventListener("error", release, { once: true });
@@ -1166,14 +1155,7 @@ function startEventSound(event, audioUrl, isWhisper = false) {
       reportAudioFailure("event", error, event.id);
     }
   });
-}
-
-function playNextWhisper() {
-  if (activeWhisperSound || whisperQueue.length === 0) {
-    return;
-  }
-  const { event, audioUrl } = whisperQueue.shift();
-  startEventSound(event, audioUrl, true);
+  return sound;
 }
 
 function playEventAudio(event) {
@@ -1194,11 +1176,22 @@ function playEventAudio(event) {
     return;
   }
 
+  const now = performance.now();
+  const startAt = Math.max(now + whisperActivationDelayMs, whisperBusyUntil);
+  whisperBusyUntil = startAt + whisperActivationDelayMs;
   const timer = window.setTimeout(() => {
     pendingWhisperTimers.delete(timer);
-    whisperQueue.push({ event, audioUrl });
-    playNextWhisper();
-  }, whisperActivationDelayMs);
+    if (!audioPlaybackEnabled) {
+      return;
+    }
+    const generation = eventSoundGeneration;
+    const sound = startEventSound(event, audioUrl);
+    sound.addEventListener("loadedmetadata", () => {
+      if (generation === eventSoundGeneration && Number.isFinite(sound.duration)) {
+        whisperBusyUntil = Math.max(whisperBusyUntil, performance.now() + sound.duration * 1000);
+      }
+    });
+  }, startAt - now);
   pendingWhisperTimers.add(timer);
 }
 
