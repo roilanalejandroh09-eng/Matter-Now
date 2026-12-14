@@ -115,8 +115,12 @@ const audioTypeLabels = {
   scream: "Grito",
   effect: "Outro efeito sonoro",
 };
-const eventAudio = new Audio();
-eventAudio.preload = "none";
+const activeEventSounds = new Set();
+const pendingWhisperTimers = new Set();
+const whisperQueue = [];
+const whisperActivationDelayMs = 5000;
+let activeWhisperSound = null;
+let eventSoundGeneration = 0;
 const soundtrackAudio = new Audio();
 soundtrackAudio.preload = "none";
 soundtrackAudio.loop = true;
@@ -1000,7 +1004,7 @@ function stopSoundtrack() {
   if (monsterAudio.src) {
     monsterAudio.currentTime = 0;
   }
-  eventAudio.pause();
+  stopAllEventSounds();
   audioPlaybackEnabled = false;
   audioActivationAttempted = true;
   soundtrackStatus.textContent = "Áudios parados.";
@@ -1104,6 +1108,74 @@ function updateMonsterProximityAudio() {
   });
 }
 
+function isWhisperEvent(event) {
+  if (event.audioType === "whisper") {
+    return true;
+  }
+  if (event.audioType) {
+    return false;
+  }
+  const text = `${event.name} ${event.description}`.toLowerCase();
+  return text.includes("sussurr") || text.includes("susurr");
+}
+
+function stopAllEventSounds() {
+  eventSoundGeneration += 1;
+  pendingWhisperTimers.forEach((timer) => clearTimeout(timer));
+  pendingWhisperTimers.clear();
+  whisperQueue.length = 0;
+  activeEventSounds.forEach((sound) => {
+    sound.pause();
+  });
+  activeEventSounds.clear();
+  activeWhisperSound = null;
+}
+
+function startEventSound(event, audioUrl, isWhisper = false) {
+  const generation = eventSoundGeneration;
+  const sound = new Audio(audioUrl);
+  sound.preload = "auto";
+  activeEventSounds.add(sound);
+  if (isWhisper) {
+    activeWhisperSound = sound;
+  }
+
+  let released = false;
+  const release = () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    activeEventSounds.delete(sound);
+    if (activeWhisperSound === sound) {
+      activeWhisperSound = null;
+      if (generation === eventSoundGeneration) {
+        playNextWhisper();
+      }
+    }
+  };
+  sound.addEventListener("ended", release, { once: true });
+  sound.addEventListener("error", release, { once: true });
+  sound.play().then(() => {
+    if (generation === eventSoundGeneration) {
+      eventEditorStatus.textContent = `Áudio do Evento ${event.id} tocando.`;
+    }
+  }).catch((error) => {
+    release();
+    if (generation === eventSoundGeneration) {
+      reportAudioFailure("event", error, event.id);
+    }
+  });
+}
+
+function playNextWhisper() {
+  if (activeWhisperSound || whisperQueue.length === 0) {
+    return;
+  }
+  const { event, audioUrl } = whisperQueue.shift();
+  startEventSound(event, audioUrl, true);
+}
+
 function playEventAudio(event) {
   if (!event.audioUrl) {
     return;
@@ -1117,14 +1189,17 @@ function playEventAudio(event) {
     return;
   }
 
-  eventAudio.pause();
-  eventAudio.src = audioUrl;
-  eventAudio.load();
-  eventAudio.play().then(() => {
-    eventEditorStatus.textContent = `Áudio do Evento ${event.id} tocando.`;
-  }).catch((error) => {
-    reportAudioFailure("event", error, event.id);
-  });
+  if (!isWhisperEvent(event)) {
+    startEventSound(event, audioUrl);
+    return;
+  }
+
+  const timer = window.setTimeout(() => {
+    pendingWhisperTimers.delete(timer);
+    whisperQueue.push({ event, audioUrl });
+    playNextWhisper();
+  }, whisperActivationDelayMs);
+  pendingWhisperTimers.add(timer);
 }
 
 function reportAudioFailure(role, error, eventId = 0) {
@@ -1456,6 +1531,7 @@ function handleMouseLook(event) {
 }
 
 function resetGame() {
+  stopAllEventSounds();
   collectedClues = 0;
   triggeredEventIds.clear();
   enemyAwakened = false;
