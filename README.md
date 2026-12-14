@@ -2,7 +2,7 @@
 
 Protótipo 3D de terror em primeira pessoa feito com Three.js. Explore o labirinto, encontre quatro lembranças e descubra quem está escondido sob a forma da criatura.
 
-O projeto abre diretamente no modo editor. O painel de eventos pode ser minimizado e reaberto; o painel de teleporte leva o jogador à casa clicada. A porta branca fica uma casa à esquerda do Evento 8 e aparece no mapa. O mapa também mostra o jogador, o monstro imóvel e os pontos de evento. Selecione jumpscare (vermelho) ou evento de terror (verde), clique em uma casa livre e preencha o título e a descrição. Cada anotação recebe um número, pode ser editada ou removida e fica salva no armazenamento local do navegador. As 14 anotações atuais também estão em `src/default-events.json` e são carregadas como configuração inicial em uma instalação nova. Cada evento dispara uma vez por partida. Em cada evento, selecione se o áudio é um sussurro, grito ou outro efeito sonoro; ao entrar naquela casa, o som toca junto com a legenda.
+O projeto abre diretamente no modo jogo. O menu inicial inicia a busca em primeira pessoa; a sombra aparece aleatoriamente em uma casa caminhável fora do campo frontal inicial e se orienta para o jogador enquanto o persegue. Use o botão no alto da tela para abrir o editor. O editor também pode ser aberto diretamente em `?mode=editor`; nele, o painel de eventos pode ser minimizado e reaberto e o painel de teleporte leva o jogador à casa clicada. A porta branca fica uma casa à esquerda do Evento 8 e aparece no mapa. O mapa também mostra o jogador, o monstro imóvel e os pontos de evento. Selecione jumpscare (vermelho) ou evento de terror (verde), clique em uma casa livre e preencha o título e a descrição. Cada anotação recebe um número, pode ser editada ou removida e fica salva no armazenamento local do navegador. As 14 anotações atuais também estão em `src/default-events.json` e são carregadas como configuração inicial em uma instalação nova. Cada evento dispara uma vez por partida. Em cada evento, selecione se o áudio é um sussurro, grito ou outro efeito sonoro; ao entrar naquela casa, o som toca junto com a legenda.
 
 Os áudios estão separados em `public/audio/gritos/`, `public/audio/monstro/` e `public/audio/trilha-sonora/`; os arquivos também podem ser usados no editor por caminhos como `/audio/gritos/grito-de-miedo.mp3`. A faixa “Courten - Solitary” é a trilha principal e o áudio do Enderman toca em loop quando o monstro está perto, inclusive quando alcança o jogador. A reprodução começa ao mover o jogador ou usar “Salvar e iniciar áudio”, que também salva alterações nos caminhos. A trilha principal para ao entrar no Evento 4, quando começa a corrida até a porta. Os gritos estão associados aos Eventos 2, 3, 5, 7, 10 e 13. Links HTTP/HTTPS diretos que entreguem áudio também são aceitos; páginas de vídeo do YouTube não são fontes de áudio.
 
@@ -23,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Abra no navegador o endereço local exibido pelo Vite. O editor fica disponível imediatamente. Use `W`, `A`, `S`, `D` para explorar e arraste o mouse sobre a cena para olhar ao redor; o monstro permanece imóvel.
+Abra no navegador o endereço local exibido pelo Vite. O modo jogo abre por padrão; use `W`, `A`, `S`, `D` para explorar e arraste o mouse sobre a cena para olhar ao redor. Para voltar ao editor, use o botão no alto da tela ou abra o endereço com `?mode=editor`.
 
 Os membros individuais da criatura não se articulam porque o GLB não tem esqueleto.
 

@@ -37,6 +37,24 @@ button {
   cursor: crosshair;
 }
 
+.mode-switch {
+  position: fixed;
+  z-index: 8;
+  top: 16px;
+  left: 50%;
+  padding: 9px 13px;
+  transform: translateX(-50%);
+  border: 1px solid rgb(205 216 218 / 35%);
+  background: rgb(7 10 11 / 88%);
+  color: #f0eee9;
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.mode-switch:hover {
+  background: #202725;
+}
+
 #game::after {
   position: fixed;
   z-index: 2;

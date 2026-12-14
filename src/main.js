@@ -54,19 +54,24 @@ const clueLocations = [
 ];
 const startCell = { x: 1, z: 1 };
 const enemyStationaryCell = { x: 3, z: 1 };
+let enemySpawnCell = enemyStationaryCell;
 const exitCell = { x: 5, z: 7 };
 const enemyAuraEnabled = true;
-const enemyStationary = true;
+const playMode = new URLSearchParams(window.location.search).get("mode") !== "editor";
+const enemyStationary = !playMode;
 
 const viewport = document.querySelector("#viewport");
 const overlay = document.querySelector("#overlay");
 const overlayTitle = document.querySelector("#overlay-title");
 const overlayDescription = document.querySelector("#overlay-description");
 const primaryAction = document.querySelector("#primary-action");
+const modeLabel = document.querySelector("#mode-label");
+const modeSwitch = document.querySelector("#mode-switch");
 const subtitle = document.querySelector("#subtitle");
 const eventPanel = document.querySelector("#event-panel");
 const eventPanelMinimize = document.querySelector("#event-panel-minimize");
 const eventPanelRestore = document.querySelector("#event-panel-restore");
+const teleportPanel = document.querySelector("#teleport-panel");
 const eventMap = document.querySelector("#event-map");
 const teleportMap = document.querySelector("#teleport-map");
 const teleportStatus = document.querySelector("#teleport-status");
@@ -214,8 +219,20 @@ createEventEditor();
 loadPlannedEvents();
 loadAudioSettings();
 renderPlannedEvents();
-resetPlayer();
-updateEventEditorMarkers();
+document.body.classList.toggle("play-mode", playMode);
+eventPanel.hidden = playMode;
+eventPanelRestore.hidden = true;
+teleportPanel.hidden = playMode;
+modeLabel.textContent = playMode ? "MODO JOGO" : "MODO EDITOR";
+modeSwitch.href = playMode ? "?mode=editor" : "?mode=play";
+modeSwitch.textContent = playMode ? "Abrir editor" : "Iniciar jogo";
+document.title = playMode ? "Matter Now — Jogo" : "Matter Now — Editor";
+if (playMode) {
+  resetGame();
+} else {
+  resetPlayer();
+  updateEventEditorMarkers();
+}
 
 eventTools.forEach((tool) => {
   tool.addEventListener("click", () => {
@@ -303,6 +320,47 @@ function worldToCell(x, z) {
 
 function isWalkable(x, z) {
   return map[z]?.[x] !== undefined && map[z][x] !== "#";
+}
+
+function chooseEnemySpawnCell() {
+  const excludedCells = new Set([
+    ...clueLocations.map(({ x, z }) => `${x},${z}`),
+    `${exitCell.x},${exitCell.z}`,
+    ...plannedEvents.map(({ x, z }) => `${x},${z}`),
+  ]);
+  const [startX, startY] = cellToWorld(startCell.x, startCell.z);
+  const startWorldZ = -startY;
+  const forwardConeCosine = Math.cos(Math.PI / 4);
+  const candidates = [];
+
+  map.forEach((row, z) => {
+    [...row].forEach((cell, x) => {
+      if (cell !== "." || excludedCells.has(`${x},${z}`)) {
+        return;
+      }
+
+      const gridDistance = Math.abs(x - startCell.x) + Math.abs(z - startCell.z);
+      if (gridDistance < 5) {
+        return;
+      }
+
+      const [worldX, worldY] = cellToWorld(x, z);
+      const deltaX = worldX - startX;
+      const deltaZ = -worldY - startWorldZ;
+      const distance = Math.hypot(deltaX, deltaZ);
+      const facingDot = deltaX / distance;
+      if (facingDot > forwardConeCosine) {
+        return;
+      }
+
+      candidates.push({ x, z });
+    });
+  });
+
+  if (candidates.length === 0) {
+    throw new Error("No suitable walkable cell is available for the monster spawn.");
+  }
+  return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
 function isEditorInput(target) {
@@ -539,6 +597,8 @@ function createEnemy() {
       });
       modelContainer.remove(creature.root);
       modelContainer.add(model);
+      // Align the imported model's forward direction with the pursuit rotation.
+      modelContainer.rotation.y = Math.PI;
       enemyHead = null;
       enemyTorso = null;
       enemyArms.length = 0;
@@ -569,7 +629,7 @@ function createEnemy() {
   aura.visible = enemyAuraEnabled;
   enemy.add(aura);
 
-  const [x, y] = cellToWorld(enemyStationaryCell.x, enemyStationaryCell.z);
+  const [x, y] = cellToWorld(enemySpawnCell.x, enemySpawnCell.z);
   enemy.position.set(x, 0, -y);
   enemy.rotation.y = -Math.PI / 2;
   enemyAwakened = true;
@@ -1336,6 +1396,14 @@ function resetPlayer() {
   updateEventEditorMarkers();
 }
 
+function faceEnemyTowardPlayer() {
+  const deltaX = camera.position.x - enemy.position.x;
+  const deltaZ = camera.position.z - enemy.position.z;
+  if (Math.hypot(deltaX, deltaZ) > 0.001) {
+    enemy.rotation.y = Math.atan2(-deltaX, -deltaZ);
+  }
+}
+
 function handlePrimaryAction() {
   if (gameState === "ended" || gameState === "lost") {
     resetGame();
@@ -1351,7 +1419,13 @@ function startGame() {
   gameState = "playing";
   overlay.hidden = true;
   startAudioPlayback();
-  showSubtitle("O monstro permanece imóvel. Explore o labirinto e marque seus eventos no painel.", 5000, "system");
+  showSubtitle(
+    playMode
+      ? "Encontre as quatro lembranças e tente escapar do labirinto."
+      : "O monstro permanece imóvel. Explore o labirinto e marque seus eventos no painel.",
+    5000,
+    "system",
+  );
 }
 
 function pauseGame() {
@@ -1393,12 +1467,14 @@ function resetGame() {
     clue.mesh.visible = true;
     clue.glow.visible = true;
   });
-  const [x, y] = cellToWorld(enemyStationaryCell.x, enemyStationaryCell.z);
+  enemySpawnCell = playMode ? chooseEnemySpawnCell() : enemyStationaryCell;
+  const [x, y] = cellToWorld(enemySpawnCell.x, enemySpawnCell.z);
   enemy.position.set(x, 0, -y);
-  enemy.rotation.set(0, -Math.PI / 2, 0);
+  enemy.rotation.set(0, 0, 0);
   enemyAwakened = true;
   updateEventEditorMarkers();
   resetPlayer();
+  faceEnemyTowardPlayer();
   clearSubtitle();
   gameState = "menu";
   showOverlay(
