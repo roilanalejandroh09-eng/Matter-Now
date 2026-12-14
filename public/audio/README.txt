@@ -5,13 +5,13 @@ gritos/          /audio/gritos/nome-do-arquivo.mp3
 monstro/         /audio/monstro/nome-do-arquivo.mp3
 trilha-sonora/   /audio/trilha-sonora/nome-do-arquivo.mp3
 
-MP3, OGG e WAV são formatos comuns para navegadores. Também é possível informar
+MP3, OGG e WAV são formatos com ampla compatibilidade nos navegadores. Também é possível informar
 um link HTTP/HTTPS direto que entregue um arquivo de áudio. Páginas ou links de
 vídeo do YouTube não são fontes de áudio diretas. Confira a licença e informe
 autor/fonte no campo de crédito.
 
 Trilha principal: /audio/trilha-sonora/courten-solitary.mp3
-Som de proximidade do monstro: /audio/monstro/enderman-sounds.mp3
+Som de proximidade do monstro: /audio/monstro/audio-monstro.mp3
 
 A trilha principal toca em loop até o Evento 4 (corrida até a porta). O som do
 monstro toca em loop quando ele está próximo e continua durante o contato com o

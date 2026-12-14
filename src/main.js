@@ -96,13 +96,20 @@ const monsterAudioUrlInput = document.querySelector("#monster-audio-url");
 const monsterAudioCreditInput = document.querySelector("#monster-audio-credit");
 const soundtrackStopButton = document.querySelector("#soundtrack-stop");
 const soundtrackStatus = document.querySelector("#soundtrack-status");
+const auraReducedInput = document.querySelector("#aura-reduced");
+const auraStatus = document.querySelector("#aura-status");
 const eventStorageKey = "matter-now-editor-events";
 const audioSettingsStorageKey = "matter-now-audio-settings";
+const visualSettingsStorageKey = "matter-now-visual-settings";
+const legacyMonsterAudioUrls = [
+  "/audio/monstro/enderman-sounds.mp3",
+  "/audio/monstro/audio-monstro.m4a",
+];
 const defaultAudioSettings = {
   url: "/audio/trilha-sonora/courten-solitary.mp3",
   credit: "Courten - Solitary (Melody)",
-  monsterUrl: "/audio/monstro/enderman-sounds.mp3",
-  monsterCredit: "All Enderman Sounds (Minecraft)",
+  monsterUrl: "/audio/monstro/audio-monstro.mp3",
+  monsterCredit: "Áudio do monstro editado",
 };
 const legacyYouTubeScreamAudio = [
   { videoId: "ZsM2oOsKVvM", url: "/audio/gritos/grito-de-miedo.mp3" },
@@ -131,6 +138,7 @@ let audioPlaybackEnabled = false;
 let audioActivationAttempted = false;
 let loadedMonsterAudioUrl = "";
 let failedMonsterAudioUrl = "";
+let auraReduced = false;
 let currentAudioSettings = { ...defaultAudioSettings };
 
 const scene = new THREE.Scene();
@@ -161,6 +169,13 @@ const clues = [];
 const flickeringLights = [];
 const plannedEvents = [];
 const triggeredEventIds = new Set();
+const enemySmoke = [];
+const phantoms = new Set();
+const script = {};
+const lookVector = new THREE.Vector3();
+let corraBanner = null;
+let whiteScreen = null;
+let wallWritingMesh = null;
 let collectedClues = 0;
 let gameState = "playing";
 let pointerLocked = false;
@@ -169,6 +184,7 @@ let lastPointerX = 0;
 let lastPointerY = 0;
 let enemy = null;
 let enemyAuraMaterial = null;
+let enemySmokeLight = null;
 let portalLight = null;
 let portalMaterial = null;
 let portalGlowMaterial = null;
@@ -218,9 +234,12 @@ createAtmosphereLights();
 createClues();
 createExit();
 createEnemy();
+createEnemySmoke();
+createWallWriting();
 createEventEditor();
 loadPlannedEvents();
 loadAudioSettings();
+loadVisualSettings();
 renderPlannedEvents();
 document.body.classList.toggle("play-mode", playMode);
 eventPanel.hidden = playMode;
@@ -252,6 +271,7 @@ eventForm.addEventListener("submit", savePlannedEvent);
 eventCancelButton.addEventListener("click", closeEventForm);
 soundtrackForm.addEventListener("submit", saveAndPlaySoundtrack);
 soundtrackStopButton.addEventListener("click", stopSoundtrack);
+auraReducedInput.addEventListener("change", saveVisualSettings);
 eventPanelMinimize.addEventListener("click", () => {
   eventPanel.hidden = true;
   eventPanelRestore.hidden = false;
@@ -625,12 +645,7 @@ function createEnemy() {
     depthTest: false,
     depthWrite: false,
   });
-  const aura = new THREE.Sprite(enemyAuraMaterial);
-  aura.position.y = 1.65;
-  aura.scale.set(7.5, 7.5, 1);
-  aura.renderOrder = 10;
-  aura.visible = enemyAuraEnabled;
-  enemy.add(aura);
+  attachEnemyAura(enemy);
 
   const [x, y] = cellToWorld(enemySpawnCell.x, enemySpawnCell.z);
   enemy.position.set(x, 0, -y);
@@ -879,6 +894,7 @@ function persistPlannedEvents() {
 function loadAudioSettings() {
   try {
     const storedSettings = window.localStorage.getItem(audioSettingsStorageKey);
+    let migratedMonsterAudio = false;
     if (storedSettings !== null) {
       const settings = JSON.parse(storedSettings);
       if (
@@ -890,11 +906,18 @@ function loadAudioSettings() {
       ) {
         throw new Error("Saved soundtrack settings have an invalid shape.");
       }
+      migratedMonsterAudio = legacyMonsterAudioUrls.some((url) => (
+        settings.monsterUrl === url || settings.monsterUrl?.endsWith(url)
+      ));
       currentAudioSettings = {
         url: settings.url,
         credit: settings.credit,
-        monsterUrl: settings.monsterUrl === undefined ? defaultAudioSettings.monsterUrl : settings.monsterUrl,
-        monsterCredit: settings.monsterCredit === undefined ? defaultAudioSettings.monsterCredit : settings.monsterCredit,
+        monsterUrl: settings.monsterUrl === undefined || migratedMonsterAudio
+          ? defaultAudioSettings.monsterUrl
+          : settings.monsterUrl,
+        monsterCredit: settings.monsterCredit === undefined || migratedMonsterAudio
+          ? defaultAudioSettings.monsterCredit
+          : settings.monsterCredit,
       };
     }
     const hadYouTubeLink = [
@@ -909,7 +932,7 @@ function loadAudioSettings() {
       currentAudioSettings.monsterUrl = defaultAudioSettings.monsterUrl;
       currentAudioSettings.monsterCredit = defaultAudioSettings.monsterCredit;
     }
-    if (hadYouTubeLink) {
+    if (hadYouTubeLink || migratedMonsterAudio) {
       window.localStorage.setItem(
         audioSettingsStorageKey,
         JSON.stringify(currentAudioSettings),
@@ -921,12 +944,40 @@ function loadAudioSettings() {
     monsterAudioCreditInput.value = currentAudioSettings.monsterCredit;
     if (hadYouTubeLink) {
       soundtrackStatus.textContent = "As fontes antigas foram trocadas pelos áudios locais. O áudio inicia no primeiro movimento.";
+    } else if (migratedMonsterAudio) {
+      soundtrackStatus.textContent = "O som antigo do monstro foi trocado pela versão editada.";
     } else if (currentAudioSettings.url || currentAudioSettings.monsterUrl) {
       soundtrackStatus.textContent = "Áudios prontos. Mova o jogador ou clique em “Salvar e iniciar áudio”.";
     }
   } catch (error) {
     console.error("Could not load saved soundtrack settings.", error);
     soundtrackStatus.textContent = "Não foi possível carregar as configurações da trilha salvas.";
+  }
+}
+
+function loadVisualSettings() {
+  try {
+    auraReduced = window.localStorage.getItem(visualSettingsStorageKey) === "reduced";
+    auraReducedInput.checked = auraReduced;
+    auraStatus.textContent = auraReduced
+      ? "Aura vermelha reduzida."
+      : "Aura vermelha padrão.";
+  } catch (error) {
+    console.error("Could not load visual settings.", error);
+    auraStatus.textContent = "Não foi possível carregar a opção visual salva.";
+  }
+}
+
+function saveVisualSettings() {
+  auraReduced = auraReducedInput.checked;
+  auraStatus.textContent = auraReduced
+    ? "Aura vermelha reduzida."
+    : "Aura vermelha padrão.";
+  try {
+    window.localStorage.setItem(visualSettingsStorageKey, auraReduced ? "reduced" : "standard");
+  } catch (error) {
+    console.error("Could not save visual settings.", error);
+    auraStatus.textContent = "A opção mudou, mas não foi possível salvá-la neste navegador.";
   }
 }
 
@@ -1329,12 +1380,388 @@ function triggerPlannedEvents() {
     return;
   }
 
-  triggeredEventIds.add(event.id);
-  if (event.id === 4) {
-    stopMainTrackAtChaseEvent();
+  if (scriptedEventHandlers[event.id]) {
+    if (scriptedEventHandlers[event.id](event) === false) {
+      return;
+    }
+    triggeredEventIds.add(event.id);
+    return;
   }
+
+  triggeredEventIds.add(event.id);
   showSubtitle(getEventCaption(event), 6000, "event");
   playEventAudio(event);
+}
+
+function findEvent(id) {
+  return plannedEvents.find((event) => event.id === id);
+}
+
+function cellPosition(x, z, y = 0) {
+  const [worldX, worldY] = cellToWorld(x, z);
+  return new THREE.Vector3(worldX, y, -worldY);
+}
+
+function spawnPhantom(position) {
+  const phantom = new THREE.Group();
+  phantom.add(enemy.children[0].clone(true));
+  attachEnemyAura(phantom);
+  phantom.position.copy(position);
+  scene.add(phantom);
+  phantoms.add(phantom);
+  facePlayer(phantom);
+  return phantom;
+}
+
+function attachEnemyAura(target) {
+  if (!enemyAuraEnabled || !enemyAuraMaterial) {
+    return;
+  }
+  const aura = new THREE.Sprite(enemyAuraMaterial);
+  aura.position.y = 1.65;
+  aura.scale.set(7.5, 7.5, 1);
+  aura.renderOrder = 10;
+  target.add(aura);
+}
+
+function removePhantom(phantom) {
+  if (phantom) {
+    scene.remove(phantom);
+    phantoms.delete(phantom);
+  }
+}
+
+function facePlayer(object) {
+  const deltaX = camera.position.x - object.position.x;
+  const deltaZ = camera.position.z - object.position.z;
+  object.rotation.y = Math.atan2(-deltaX, -deltaZ);
+}
+
+function playerLooksAt(position) {
+  camera.getWorldDirection(lookVector);
+  lookVector.y = 0;
+  lookVector.normalize();
+  const toTarget = new THREE.Vector3(
+    position.x - camera.position.x,
+    0,
+    position.z - camera.position.z,
+  );
+  if (toTarget.length() < 0.001) {
+    return 1;
+  }
+  return lookVector.dot(toTarget.normalize());
+}
+
+function playEventSoundAndCaption(id, caption) {
+  const event = findEvent(id);
+  if (!event) {
+    return;
+  }
+  triggeredEventIds.add(id);
+  showSubtitle(caption ?? getEventCaption(event), 5000, "event");
+  playEventAudio(event);
+}
+
+function ensureOverlayElements() {
+  if (!corraBanner) {
+    corraBanner = document.createElement("div");
+    corraBanner.textContent = "CORRA";
+    Object.assign(corraBanner.style, {
+      position: "fixed",
+      inset: "0",
+      display: "none",
+      alignItems: "center",
+      justifyContent: "center",
+      fontSize: "min(22vw, 220px)",
+      fontWeight: "900",
+      letterSpacing: "0.12em",
+      color: "#b30000",
+      textShadow: "0 0 24px #ff0000, 0 0 4px #000",
+      pointerEvents: "none",
+      zIndex: "40",
+      fontFamily: "Georgia, serif",
+      transition: "opacity 0.6s",
+    });
+    document.body.append(corraBanner);
+  }
+  if (!whiteScreen) {
+    whiteScreen = document.createElement("div");
+    Object.assign(whiteScreen.style, {
+      position: "fixed",
+      inset: "0",
+      background: "#fff",
+      opacity: "0",
+      pointerEvents: "none",
+      zIndex: "45",
+      transition: "opacity 2.5s",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      color: "#555",
+      fontSize: "28px",
+      fontFamily: "Georgia, serif",
+    });
+    document.body.append(whiteScreen);
+  }
+}
+
+function createWallWriting() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 512;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "rgba(120, 0, 0, 0.92)";
+  context.font = "bold italic 92px Georgia, serif";
+  context.textAlign = "center";
+  context.shadowColor = "#300";
+  context.shadowBlur = 18;
+  context.translate(512, 256);
+  context.rotate(-0.04);
+  context.fillText("VOCÊ NUNCA", 0, -60);
+  context.fillText("OLHOU PRA MIM", 0, 70);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  wallWritingMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.8, 1.4),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true }),
+  );
+  const wall = cellPosition(4, 11, 2.1);
+  wallWritingMesh.position.set(wall.x - tileSize / 2 - 0.02, 2.1, wall.z);
+  wallWritingMesh.rotation.y = -Math.PI / 2;
+  wallWritingMesh.visible = false;
+  scene.add(wallWritingMesh);
+}
+
+const scriptedEventHandlers = {
+  1: (event) => {
+    const phantom = spawnPhantom(cellPosition(5, 1));
+    showSubtitle(getEventCaption(event), 6000, "event");
+    playEventAudio(event);
+    window.setTimeout(() => removePhantom(phantom), 9000);
+  },
+  2: () => false,
+  13: () => false,
+  12: (event) => {
+    if (event.subtitle) {
+      showSubtitle(event.subtitle, 3000, "event");
+    }
+    const phantom = spawnPhantom(cellPosition(7, 1));
+    script.dash = {
+      phantom,
+      path: [cellPosition(7, 1), cellPosition(7, 3), cellPosition(8, 5)],
+      index: 1,
+    };
+    playEventSoundAndCaption(2);
+    playEventAudio(event);
+    window.setTimeout(() => {
+      const thirteen = findEvent(13);
+      if (thirteen) {
+        triggeredEventIds.add(13);
+        showSubtitle(thirteen.subtitle || getEventCaption(thirteen), 3500, "event");
+      }
+    }, 700);
+  },
+  4: (event) => {
+    if (collectedClues < clueLocations.length) {
+      return false;
+    }
+    stopMainTrackAtChaseEvent();
+    ensureOverlayElements();
+    corraBanner.style.display = "flex";
+    corraBanner.style.opacity = "1";
+    window.setTimeout(() => { corraBanner.style.opacity = "0"; }, 2200);
+    window.setTimeout(() => { corraBanner.style.display = "none"; }, 2900);
+    script.chase = { event, musicStarted: false };
+    enemyAwakened = true;
+  },
+  5: () => false,
+  6: (event) => {
+    showSubtitle(event.subtitle || "Não olhe para trás.", 5000, "event");
+    playEventAudio(event);
+    script.chain = { phase: "armed" };
+  },
+  7: () => false,
+  8: () => false,
+  14: (event) => {
+    if (wallWritingMesh) {
+      wallWritingMesh.visible = true;
+    }
+    if (event.subtitle) {
+      showSubtitle(event.subtitle, 4000, "event");
+    }
+    playEventAudio(event);
+  },
+};
+
+function resetEventScripts() {
+  [...phantoms].forEach(removePhantom);
+  Object.keys(script).forEach((key) => delete script[key]);
+  if (wallWritingMesh) {
+    wallWritingMesh.visible = false;
+  }
+  if (corraBanner) {
+    corraBanner.style.display = "none";
+  }
+  if (whiteScreen) {
+    whiteScreen.style.opacity = "0";
+    whiteScreen.textContent = "";
+  }
+  document.querySelector("#good-ending-choice")?.remove();
+  if (playMode && findEvent(5)) {
+    script.ambush = { phantom: spawnPhantom(cellPosition(3, 11)), rushing: false };
+  }
+}
+
+function updateEventScripts(delta) {
+  const playerCell = worldToCell(camera.position.x, -camera.position.z);
+
+  if (script.dash) {
+    const { phantom, path } = script.dash;
+    const target = path[script.dash.index];
+    const step = target.clone().sub(phantom.position);
+    const move = 14 * delta;
+    if (step.length() <= move) {
+      phantom.position.copy(target);
+      script.dash.index += 1;
+      if (script.dash.index >= path.length) {
+        removePhantom(phantom);
+        delete script.dash;
+      }
+    } else {
+      step.normalize();
+      phantom.position.addScaledVector(step, move);
+      phantom.rotation.y = Math.atan2(-step.x, -step.z);
+    }
+  }
+
+  if (script.ambush) {
+    const { phantom } = script.ambush;
+    const distance = distanceTo(phantom.position, camera.position);
+    if (!script.ambush.rushing) {
+      facePlayer(phantom);
+      if (distance < 4.8) {
+        script.ambush.rushing = true;
+        playEventSoundAndCaption(5);
+      }
+    } else {
+      const toPlayer = new THREE.Vector3(
+        camera.position.x - phantom.position.x,
+        0,
+        camera.position.z - phantom.position.z,
+      );
+      if (toPlayer.length() < 0.9) {
+        removePhantom(phantom);
+        delete script.ambush;
+      } else {
+        phantom.position.addScaledVector(toPlayer.normalize(), 11 * delta);
+        facePlayer(phantom);
+      }
+    }
+  }
+
+  if (script.chain && findEvent(7)) {
+    const spot = cellPosition(13, 3);
+    const looking = playerLooksAt(spot);
+    if (script.chain.phase === "armed" && looking < 0.2) {
+      script.chain.phase = "hidden";
+      script.chain.phantom = spawnPhantom(spot);
+    } else if (script.chain.phase === "hidden") {
+      facePlayer(script.chain.phantom);
+      if (looking > 0.8) {
+        script.chain.phase = "done";
+        playEventSoundAndCaption(7);
+        const phantom = script.chain.phantom;
+        window.setTimeout(() => removePhantom(phantom), 1600);
+      }
+    }
+  }
+
+  if (script.chase) {
+    if (!script.chase.musicStarted && playerLooksAt(enemy.position) > 0.6) {
+      script.chase.musicStarted = true;
+      playEventAudio(script.chase.event);
+    }
+  }
+
+  const eight = findEvent(8);
+  if (eight && !triggeredEventIds.has(8) && playerCell.x === eight.x && playerCell.z === eight.z) {
+    const moving = ["KeyW", "KeyA", "KeyS", "KeyD"].some((key) => keys.has(key));
+    script.stillTime = moving ? 0 : (script.stillTime ?? 0) + delta;
+    if (script.stillTime > 4) {
+      startGoodEndingChoice(eight);
+    }
+  } else {
+    script.stillTime = 0;
+  }
+}
+
+function isEnemyHeldByScript() {
+  return Boolean(script.goodEnding);
+}
+
+function startGoodEndingChoice(event) {
+  triggeredEventIds.add(8);
+  script.goodEnding = true;
+  camera.getWorldDirection(lookVector);
+  lookVector.y = 0;
+  lookVector.normalize();
+  const behind = camera.position.clone().addScaledVector(lookVector, -1.6);
+  behind.y = 0;
+  const phantom = spawnPhantom(behind);
+  showSubtitle(event.subtitle || "…me dê uma… oportunidade…", 4500, "event");
+  playEventAudio(event);
+  window.setTimeout(() => {
+    if (gameState !== "playing") {
+      return;
+    }
+    gameState = "ending";
+    if (pointerLocked) {
+      document.exitPointerLock();
+    }
+    const choice = document.createElement("div");
+    choice.id = "good-ending-choice";
+    Object.assign(choice.style, {
+      position: "fixed",
+      left: "50%",
+      bottom: "14%",
+      transform: "translateX(-50%)",
+      display: "flex",
+      gap: "16px",
+      zIndex: "42",
+    });
+    const door = document.createElement("button");
+    door.type = "button";
+    door.textContent = "Entrar pela porta";
+    const stay = document.createElement("button");
+    stay.type = "button";
+    stay.textContent = "Chegar perto da criatura";
+    choice.append(door, stay);
+    document.body.append(choice);
+    door.addEventListener("click", () => {
+      choice.remove();
+      removePhantom(phantom);
+      script.goodEnding = false;
+      startEndingSequence();
+    });
+    stay.addEventListener("click", () => {
+      choice.remove();
+      ensureOverlayElements();
+      whiteScreen.style.opacity = "1";
+      window.setTimeout(() => {
+        whiteScreen.textContent = "“Mãe… eu te amo.”";
+      }, 2600);
+      window.setTimeout(() => {
+        whiteScreen.style.opacity = "0";
+        removePhantom(phantom);
+        gameState = "ended";
+        showOverlay(
+          "Final bom",
+          "Você não fugiu. Pela primeira vez, você olhou para ele. E, no meio da luz, ouviu a voz do seu filho.",
+          "Voltar ao início",
+        );
+      }, 6500);
+    });
+  }, 4800);
 }
 
 function getEventCaption(event) {
@@ -1527,6 +1954,7 @@ function resetGame() {
   stopAllEventSounds();
   collectedClues = 0;
   triggeredEventIds.clear();
+  resetEventScripts();
   enemyAwakened = false;
   enemyTargetCell = null;
   pathRefresh = 0;
@@ -1714,6 +2142,87 @@ function updateClue(clue, time) {
   }
 }
 
+function createSmokeTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext("2d");
+  for (let index = 0; index < 14; index += 1) {
+    const x = 64 + (Math.random() - 0.5) * 50;
+    const y = 64 + (Math.random() - 0.5) * 50;
+    const radius = 20 + Math.random() * 26;
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, "rgba(255,255,255,0.35)");
+    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 128, 128);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function resetSmokePuff(puff, initial) {
+  const angle = Math.random() * Math.PI * 2;
+  const radius = 0.25 + Math.random() * 0.75;
+  puff.sprite.position.set(
+    Math.cos(angle) * radius,
+    initial ? Math.random() * 3 : Math.random() * 0.4,
+    Math.sin(angle) * radius,
+  );
+  puff.life = initial ? Math.random() : 0;
+  puff.speed = 0.25 + Math.random() * 0.35;
+  puff.drift = (Math.random() - 0.5) * 0.3;
+  puff.spin = (Math.random() - 0.5) * 0.8;
+  puff.size = 0.9 + Math.random() * 1.1;
+}
+
+function createEnemySmoke() {
+  const texture = createSmokeTexture();
+  for (let index = 0; index < 46; index += 1) {
+    const dark = index % 3 !== 0;
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      color: dark ? 0x0a0606 : 0x7a1010,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: dark ? THREE.NormalBlending : THREE.AdditiveBlending,
+    });
+    const sprite = new THREE.Sprite(material);
+    const puff = { sprite };
+    resetSmokePuff(puff, true);
+    enemy.add(sprite);
+    enemySmoke.push(puff);
+  }
+  enemySmokeLight = new THREE.PointLight(0xff2a1a, 2.2, 6, 2);
+  enemySmokeLight.position.y = 1.4;
+  enemy.add(enemySmokeLight);
+}
+
+function updateEnemySmoke(delta, time) {
+  const visible = Boolean(enemy && enemy.visible);
+  enemySmoke.forEach((puff) => {
+    puff.life += delta * puff.speed * 0.45;
+    if (puff.life >= 1) {
+      resetSmokePuff(puff, false);
+    }
+    const position = puff.sprite.position;
+    position.y += delta * puff.speed;
+    position.x += delta * puff.drift;
+    position.z += delta * puff.drift * 0.6;
+    const scale = puff.size * (0.6 + puff.life * 1.6);
+    puff.sprite.scale.set(scale, scale, 1);
+    puff.sprite.material.rotation += delta * puff.spin;
+    puff.sprite.material.opacity = !visible
+      ? 0
+      : auraReduced ? 0.08 : Math.sin(puff.life * Math.PI) * 0.55;
+  });
+  if (enemySmokeLight) {
+    enemySmokeLight.intensity = !visible
+      ? 0
+      : auraReduced ? 0.25 : 1.6 + Math.sin(time * 3.1) * 0.6 + Math.random() * 0.3;
+  }
+}
+
 function updatePlayer(delta) {
   if (isEditorInput(document.activeElement)) {
     keys.clear();
@@ -1754,7 +2263,7 @@ function moveIfClear(nextX, nextZ, radius) {
 }
 
 function updateEnemy(delta, time) {
-  if (!enemyAwakened || enemyStationary) {
+  if (!enemyAwakened || enemyStationary || isEnemyHeldByScript()) {
     return;
   }
 
@@ -1771,7 +2280,7 @@ function updateEnemy(delta, time) {
     if (direction.length() > 0.08) {
       direction.normalize();
       const distance = distanceTo(enemy.position, camera.position);
-      const speed = distance < 13 ? 2.35 : 1.55;
+      const speed = (distance < 13 ? 2.35 : 1.55) * (script.chase ? 1.5 : 1);
       enemy.position.addScaledVector(direction, speed * delta);
       enemy.rotation.y = Math.atan2(-direction.x, -direction.z);
     }
@@ -1856,6 +2365,7 @@ function animate() {
     if (gameState === "playing") {
       updateInteractionPrompt();
       triggerPlannedEvents();
+      updateEventScripts(delta);
     }
   } else {
     draggingToLook = false;
@@ -1863,8 +2373,9 @@ function animate() {
 
   updateMonsterProximityAudio();
   if (enemyAuraMaterial) {
-    enemyAuraMaterial.opacity = 0.76 + Math.sin(time * 2.2) * 0.16;
+    enemyAuraMaterial.opacity = auraReduced ? 0.12 : 0.76 + Math.sin(time * 2.2) * 0.16;
   }
+  updateEnemySmoke(delta, time);
   if (portalMaterial && portalGlowMaterial && portalLight) {
     const pulse = 0.84 + Math.sin(time * 1.7) * 0.12;
     portalMaterial.opacity = pulse;

@@ -55,6 +55,48 @@ button {
   background: #202725;
 }
 
+.aura-toggle {
+  position: fixed;
+  z-index: 8;
+  bottom: 16px;
+  left: 16px;
+  display: none;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 13px;
+  border: 1px solid rgb(205 216 218 / 35%);
+  background: rgb(7 10 11 / 88%);
+  color: #f0eee9;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.play-mode .aura-toggle {
+  display: flex;
+}
+
+.aura-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #b30000;
+}
+
+.aura-toggle:focus-within {
+  outline: 2px solid #f0eee9;
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 #game::after {
   position: fixed;
   z-index: 2;

@@ -13,6 +13,11 @@
     <main id="game">
       <div id="viewport" aria-label="Cena 3D do jogo"></div>
       <a id="mode-switch" class="mode-switch" href="?mode=editor">Abrir editor</a>
+      <label class="aura-toggle" for="aura-reduced">
+        <input id="aura-reduced" type="checkbox" />
+        <span>Aura vermelha suave</span>
+      </label>
+      <span id="aura-status" class="visually-hidden" role="status" aria-live="polite"></span>
       <aside id="teleport-panel" class="teleport-panel" aria-label="Painel de teleporte">
         <p class="eyebrow">MODO TESTE</p>
         <h2>Teleporte</h2>
@@ -97,7 +102,7 @@
             placeholder="Autor, licença ou fonte" />
           <label for="monster-audio-url">Som do monstro quando estiver perto (loop)</label>
           <input id="monster-audio-url" name="monsterAudioUrl" type="text" maxlength="2048"
-            placeholder="/audio/monstro/enderman-sounds.mp3" />
+            placeholder="/audio/monstro/audio-monstro.mp3" />
           <label for="monster-audio-credit">Crédito do som do monstro (opcional)</label>
           <input id="monster-audio-credit" name="monsterAudioCredit" type="text" maxlength="300"
             placeholder="Autor, licença ou fonte" />
